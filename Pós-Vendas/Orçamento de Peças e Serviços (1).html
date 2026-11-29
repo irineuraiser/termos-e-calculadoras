@@ -351,56 +351,6 @@
             return `${dd}/${mm}/${yyyy} às ${hh}:${min}`;
         }
 
-        // IndexedDB para cache persistente local (funciona mesmo abrindo direto em file:///)
-        const IDB_NAME = 'PecasEstoqueCacheDB';
-        const IDB_STORE = 'catalogo';
-
-        function openPartsIDB() {
-            return new Promise((resolve, reject) => {
-                if (!window.indexedDB) return reject(new Error('IndexedDB indisponível'));
-                const req = indexedDB.open(IDB_NAME, 1);
-                req.onupgradeneeded = (e) => {
-                    const db = e.target.result;
-                    if (!db.objectStoreNames.contains(IDB_STORE)) {
-                        db.createObjectStore(IDB_STORE);
-                    }
-                };
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
-            });
-        }
-
-        async function savePartsCache(items, meta) {
-            try {
-                const db = await openPartsIDB();
-                return new Promise((resolve, reject) => {
-                    const tx = db.transaction(IDB_STORE, 'readwrite');
-                    const store = tx.objectStore(IDB_STORE);
-                    store.put({ items, meta }, 'estoque_atual');
-                    tx.oncomplete = () => resolve(true);
-                    tx.onerror = () => reject(tx.error);
-                });
-            } catch (e) {
-                console.warn('Falha ao salvar cache IndexedDB:', e);
-            }
-        }
-
-        async function loadPartsCache() {
-            try {
-                const db = await openPartsIDB();
-                return new Promise((resolve, reject) => {
-                    const tx = db.transaction(IDB_STORE, 'readonly');
-                    const store = tx.objectStore(IDB_STORE);
-                    const req = store.get('estoque_atual');
-                    req.onsuccess = () => resolve(req.result || null);
-                    req.onerror = () => reject(req.error);
-                });
-            } catch (e) {
-                console.warn('Falha ao ler cache IndexedDB:', e);
-                return null;
-            }
-        }
-
         function setBadgeStatus(type, text) {
             const badge = document.getElementById('db-badge');
             const badgeIconWrap = document.getElementById('db-badge-icon-wrap');
@@ -442,7 +392,7 @@
 
             try {
                 const path = encodeURIComponent(`Pós-Vendas/${filename}`);
-                const ghRes = await fetch(`https://api.github.com/repos/irineuraiser/termos-e-calculadoras/commits?path=${path}&per_page=1`);
+                const ghRes = await fetch(`https://api.github.com/repos/irineuraiser/termos-e-calculadoras/commits?path=${path}&per_page=1&t=${Date.now()}`, { cache: 'no-store' });
                 if (ghRes.ok) {
                     const commits = await ghRes.json();
                     if (Array.isArray(commits) && commits.length > 0 && commits[0].commit?.committer?.date) {
@@ -486,12 +436,6 @@
             const count = processExcelData(jsonData, silent);
             if (count > 0) {
                 const resolvedDate = fileDateTime || (await getFileTimestamp(filename, null, workbook)) || formatDateTimeBR(new Date());
-                const meta = {
-                    filename: filename,
-                    dateTime: resolvedDate,
-                    count: count
-                };
-                await savePartsCache(partsDatabase, meta);
                 setBadgeStatus('success', `${count.toLocaleString('pt-BR')} itens ativos (${filename} • ${resolvedDate})`);
                 return count;
             }
@@ -515,48 +459,54 @@
         }
 
         async function autoLoadPartsDatabase() {
-            // 1. Carrega cache local imediatamente se existir (instantâneo em file:// ou rede lenta)
-            const cached = await loadPartsCache();
-            if (cached && Array.isArray(cached.items) && cached.items.length > 0 && cached.meta) {
-                partsDatabase = cached.items;
-                setBadgeStatus('success', `${cached.meta.count.toLocaleString('pt-BR')} itens ativos (${cached.meta.filename} • ${cached.meta.dateTime})`);
+            // Remove qualquer cache anterior do IndexedDB para forçar leitura sempre atualizada
+            if (window.indexedDB) {
+                try { indexedDB.deleteDatabase('PecasEstoqueCacheDB'); } catch (e) {}
             }
 
-            // 2. Se aberto localmente via file://, navegador bloqueia fetch automático; mantém cache ou pede clique no selo
-            if (window.location.protocol === 'file:') {
-                if (!cached || !cached.items || cached.items.length === 0) {
-                    setBadgeStatus('error', 'Clique aqui para selecionar estoque_pecas.xls / .xlsx');
+            const candidates = ['estoque_pecas.xlsx', 'estoque_pecas.xls'];
+            const isLocalFile = window.location.protocol === 'file:';
+
+            if (!isLocalFile) {
+                // Rodando online (GitHub Pages / Vercel) ou via servidor local:
+                // Busca exclusivamente o arquivo da própria pasta do repositório/servidor, sem cache
+                for (const filename of candidates) {
+                    try {
+                        setBadgeStatus('loading', `Carregando ${filename}...`);
+                        const response = await fetch(`${filename}?t=${Date.now()}`, { cache: 'no-store' });
+                        if (!response.ok) continue;
+
+                        const serverDateTime = await getFileTimestamp(filename, response, null);
+                        const arrayBuffer = await response.arrayBuffer();
+                        const count = await parseWorkbookBuffer(arrayBuffer, filename, serverDateTime, true);
+                        if (count > 0) return;
+                    } catch (err) {
+                        console.warn(`Tentativa com ${filename} falhou:`, err);
+                    }
                 }
+                setBadgeStatus('error', 'Planilha estoque_pecas.xls / .xlsx não encontrada no repositório');
                 return;
             }
 
-            // 3. Em servidor HTTP/HTTPS (Vercel/GitHub), verifica atualização automática na pasta
-            const candidates = ['estoque_pecas.xlsx', 'estoque_pecas.xls'];
+            // Rodando LOCALMENTE (file:///D:/...):
+            // 1. Tenta ler diretamente o estoque_pecas local da mesma pasta (funciona se o navegador permitir acesso local)
             for (const filename of candidates) {
                 try {
-                    if (!cached) {
-                        setBadgeStatus('loading', `Baixando ${filename}...`);
-                    }
-                    const response = await fetch(filename, { cache: 'no-cache' });
+                    setBadgeStatus('loading', `Lendo ${filename} local...`);
+                    const response = await fetch(filename, { cache: 'no-store' });
                     if (!response.ok) continue;
 
-                    const serverDateTime = await getFileTimestamp(filename, response, null);
-                    // Se já temos em cache exatamente o mesmo arquivo e mesma data/hora, não precisa reprocessar os 13 MB!
-                    if (cached && cached.meta && cached.meta.filename === filename && serverDateTime && cached.meta.dateTime === serverDateTime) {
-                        return;
-                    }
-
+                    const localDateTime = await getFileTimestamp(filename, response, null);
                     const arrayBuffer = await response.arrayBuffer();
-                    const count = await parseWorkbookBuffer(arrayBuffer, filename, serverDateTime, true);
+                    const count = await parseWorkbookBuffer(arrayBuffer, filename, localDateTime, true);
                     if (count > 0) return;
                 } catch (err) {
-                    console.warn(`Tentativa com ${filename} falhou:`, err);
+                    console.warn(`Leitura automática local bloqueada pelo navegador para ${filename}:`, err);
                 }
             }
 
-            if (!cached || !cached.items || cached.items.length === 0) {
-                setBadgeStatus('error', 'Planilha não encontrada — clique aqui para selecionar');
-            }
+            // 2. NÃO busca no GitHub/Vercel quando local — solicita seleção do arquivo local da pasta
+            setBadgeStatus('error', 'Clique aqui para selecionar estoque_pecas.xls / .xlsx local');
         }
 
         function processExcelData(rowsRaw, silent = false) {
