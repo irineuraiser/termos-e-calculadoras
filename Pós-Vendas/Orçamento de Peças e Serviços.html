@@ -72,7 +72,34 @@
             </div>
         </div>
 
-        
+        <!-- INPUTS -->
+        <div id="input-section" class="bg-blue-50/60 rounded-2xl p-5 border border-blue-100/80 mb-6 shadow-sm relative z-30">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                <div class="md:col-span-7 relative">
+                    <label class="block text-xs font-bold text-blue-900 mb-1.5">Referência ou Descrição</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+                            <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                        </div>
+                        <input type="text" id="reference-input" autocomplete="off" class="pl-10 block w-full rounded-lg border-gray-200 shadow-sm focus:border-blue-500 focus:ring-blue-500 p-2.5 border text-sm uppercase bg-white" placeholder="BUSQUE POR CÓDIGO OU NOME...">
+                    </div>
+                    <div id="suggestions-list" class="absolute w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-2xl hidden divide-y divide-gray-100 z-50"></div>
+                    
+                    <div id="item-info-panel" class="hidden mt-2 p-2 bg-white rounded-lg border border-blue-200 shadow-sm fade-in flex flex-wrap gap-3 items-center">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-bold text-gray-500 uppercase">Estoque:</span>
+                            <span id="info-stock" class="text-xs font-bold px-1.5 py-0.5 rounded">--</span>
+                        </div>
+                        <div class="flex items-center gap-2 border-l pl-3 border-gray-200">
+                            <span class="text-[10px] font-bold text-gray-500 uppercase">Preço Base:</span>
+                            <span id="info-price" class="text-xs font-bold text-blue-700">--</span>
+                        </div>
+                        <div class="flex items-center gap-2 border-l pl-3 border-gray-200">
+                            <span class="text-[10px] font-bold text-gray-500 uppercase">Local:</span>
+                            <span id="info-local" class="text-xs font-medium text-gray-600">--</span>
+                        </div>
+                    </div>
+                </div>
 
                 <div class="md:col-span-2">
                     <label class="block text-xs font-bold text-blue-900 mb-1.5">Qtd.</label>
@@ -322,7 +349,6 @@
         }
 
         async function getFileTimestamp(filename, response, workbook) {
-            // 1. Tenta ler metadados internos da planilha (ModifiedDate / CreatedDate)
             if (workbook && workbook.Props) {
                 const propDate = workbook.Props.ModifiedDate || workbook.Props.CreatedDate;
                 if (propDate) {
@@ -333,7 +359,6 @@
                 }
             }
 
-            // 2. Tenta ler cabeçalho HTTP Last-Modified do servidor
             const lastMod = response.headers.get('Last-Modified');
             if (lastMod) {
                 const d = new Date(lastMod);
@@ -342,7 +367,6 @@
                 }
             }
 
-            // 3. Consulta a API pública do GitHub pelo último commit do arquivo no repositório
             try {
                 const path = encodeURIComponent(`Pós-Vendas/${filename}`);
                 const ghRes = await fetch(`https://api.github.com/repos/irineuraiser/termos-e-calculadoras/commits?path=${path}&per_page=1`);
@@ -362,6 +386,10 @@
             return '';
         }
 
+        function sleepFrame() {
+            return new Promise(resolve => requestAnimationFrame(resolve));
+        }
+
         async function autoLoadPartsDatabase() {
             const candidates = ['estoque_pecas.xlsx', 'estoque_pecas.xls'];
             const badge = document.getElementById('db-badge');
@@ -370,13 +398,30 @@
 
             for (const filename of candidates) {
                 try {
-                    const response = await fetch(`${filename}?v=${Date.now()}`);
+                    badgeText.textContent = `Baixando ${filename}...`;
+                    const response = await fetch(filename, { cache: 'no-cache' });
                     if (!response.ok) continue;
 
                     const arrayBuffer = await response.arrayBuffer();
+                    const sizeMB = (arrayBuffer.byteLength / (1024 * 1024)).toFixed(1);
+                    badgeText.textContent = `Lendo planilha (${sizeMB} MB)...`;
+                    await sleepFrame();
+
                     const data = new Uint8Array(arrayBuffer);
-                    const workbook = XLSX.read(data, { type: 'array', cellDates: true });
-                    const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
+                    // Otimização crítica: cellDates: false e cellStyles: false evitam converter dezenas de milhares de células extras
+                    const workbook = XLSX.read(data, {
+                        type: 'array',
+                        cellDates: false,
+                        cellStyles: false,
+                        cellNF: false,
+                        cellHTML: false
+                    });
+
+                    badgeText.textContent = `Indexando itens...`;
+                    await sleepFrame();
+
+                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
                     
                     const count = processExcelData(jsonData, true);
                     if (count > 0) {
@@ -403,14 +448,14 @@
                 return 0;
             }
 
-            let rows = rowsRaw.map(r => {
-                if (!r) return [];
-                if (r.length === 1 && typeof r[0] === 'string' && (r[0].includes(';') || r[0].includes('\t'))) {
+            let rows = rowsRaw;
+            if (rowsRaw.length > 0 && rowsRaw[0] && rowsRaw[0].length === 1 && typeof rowsRaw[0][0] === 'string' && (rowsRaw[0][0].includes(';') || rowsRaw[0][0].includes('\t'))) {
+                rows = rowsRaw.map(r => {
+                    if (!r || !r[0]) return [];
                     let sep = r[0].includes(';') ? ';' : '\t';
                     return r[0].split(sep).map(c => c.trim().replace(/^["']|["']$/g, ''));
-                }
-                return r;
-            });
+                });
+            }
 
             let headerIdx = -1;
             let colMap = { ref: -1, desc: -1, valor: -1, estoque: -1, local: -1 };
@@ -461,67 +506,6 @@
                 }
             }
 
-            if (headerIdx === -1) {
-                let maxCols = 0;
-                rows.slice(0, 50).forEach(r => { if (r.length > maxCols) maxCols = r.length; });
-
-                if (maxCols >= 2) {
-                    headerIdx = 0;
-                    let colTypeScores = Array.from({ length: maxCols }, () => ({ numericCount: 0, textLenSum: 0, count: 0 }));
-
-                    for (let r = 1; r < Math.min(50, rows.length); r++) {
-                        const row = rows[r];
-                        if (!row) continue;
-                        for (let c = 0; c < maxCols; c++) {
-                            const cell = row[c];
-                            if (cell !== undefined && cell !== null && cell !== '') {
-                                colTypeScores[c].count++;
-                                const str = cell.toString().trim();
-                                const val = parseValueBR(str);
-                                if (val > 0 || str === '0' || str === '0,00') {
-                                    colTypeScores[c].numericCount++;
-                                }
-                                colTypeScores[c].textLenSum += str.length;
-                            }
-                        }
-                    }
-
-                    let bestValorCol = -1;
-                    let maxNumericRatio = 0;
-                    colTypeScores.forEach((score, idx) => {
-                        if (score.count > 0) {
-                            const ratio = score.numericCount / score.count;
-                            if (ratio > maxNumericRatio) {
-                                maxNumericRatio = ratio;
-                                bestValorCol = idx;
-                            }
-                        }
-                    });
-                    if (bestValorCol !== -1) colMap.valor = bestValorCol;
-
-                    let bestDescCol = -1;
-                    let maxAvgLen = 0;
-                    colTypeScores.forEach((score, idx) => {
-                        if (idx !== bestValorCol && score.count > 0) {
-                            const avgLen = score.textLenSum / score.count;
-                            if (avgLen > maxAvgLen) {
-                                maxAvgLen = avgLen;
-                                bestDescCol = idx;
-                            }
-                        }
-                    });
-                    if (bestDescCol !== -1) colMap.desc = bestDescCol;
-
-                    for (let c = 0; c < maxCols; c++) {
-                        if (c !== bestValorCol && c !== bestDescCol) {
-                            colMap.ref = c;
-                            break;
-                        }
-                    }
-                    if (colMap.ref === -1) colMap.ref = colMap.desc;
-                }
-            }
-
             if (colMap.valor === -1 || (colMap.ref === -1 && colMap.desc === -1)) {
                 if (!silent) showModal('Colunas não encontradas', 'Não foi possível identificar as colunas de Referência/Descrição e Preço na planilha.');
                 return 0;
@@ -530,33 +514,40 @@
             const data = [];
             let successCount = 0;
             const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
+            const refIdx = colMap.ref;
+            const descIdx = colMap.desc;
+            const valIdx = colMap.valor;
+            const estIdx = colMap.estoque;
+            const locIdx = colMap.local;
 
             for (let i = startRow; i < rows.length; i++) {
                 const row = rows[i];
                 if (!row || row.length === 0) continue;
-                const getCol = (idx) => (idx !== -1 && idx < row.length) ? row[idx] : '';
                 
-                let rawRef = colMap.ref !== -1 ? getCol(colMap.ref) : '';
-                let rawDesc = colMap.desc !== -1 ? getCol(colMap.desc) : '';
-                let rawVal = colMap.valor !== -1 ? getCol(colMap.valor) : '';
+                const rawRef = (refIdx !== -1 && refIdx < row.length) ? row[refIdx] : '';
+                const rawDesc = (descIdx !== -1 && descIdx < row.length) ? row[descIdx] : '';
+                const rawVal = (valIdx !== -1 && valIdx < row.length) ? row[valIdx] : '';
 
                 const desc = rawDesc ? rawDesc.toString().trim() : (rawRef ? rawRef.toString().trim() : '');
-                const ref = rawRef ? rawRef.toString().trim() : (desc ? desc.substring(0, 15) : 'S/REF');
-                const valor = parseValueBR(rawVal);
+                if (!desc) continue;
 
-                // Ignore repeated page header rows and report subtotal/total rows
-                const refClean = cleanStr(ref);
-                const descClean = cleanStr(desc);
-                if (refClean === 'REFERENCIA' && descClean === 'DESCRICAO') continue;
-                if (refClean.startsWith('SUBTOTALDOTIPO') || refClean.startsWith('TOTALDEITENS')) continue;
+                const ref = rawRef ? rawRef.toString().trim() : desc.substring(0, 15);
+                
+                // Filtra cabeçalhos repetidos e linhas de subtotal/total do relatório ERP
+                if (ref === 'Referência' && desc === 'Descrição') continue;
+                if (ref.startsWith('SubTotal do Tipo') || ref.startsWith('Total de Itens')) continue;
 
-                if (desc && !isNaN(valor)) {
+                const valor = typeof rawVal === 'number' ? rawVal : parseValueBR(rawVal);
+
+                if (!isNaN(valor)) {
+                    const rawEst = (estIdx !== -1 && estIdx < row.length) ? row[estIdx] : 999;
+                    const rawLoc = (locIdx !== -1 && locIdx < row.length) ? row[locIdx] : '';
                     data.push({
                         ref: ref,
                         desc: desc,
                         valor: valor,
-                        estoque: colMap.estoque !== -1 ? parseStock(getCol(colMap.estoque)) : 999,
-                        local: colMap.local !== -1 ? (getCol(colMap.local) || '').toString().trim() : ''
+                        estoque: estIdx !== -1 ? (typeof rawEst === 'number' ? Math.floor(rawEst) : parseStock(rawEst)) : 999,
+                        local: rawLoc ? rawLoc.toString().trim() : ''
                     });
                     successCount++;
                 }
