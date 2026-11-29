@@ -67,7 +67,7 @@
                 <span id="date-display" class="text-sm text-gray-500 font-normal"></span>
             </div>
             <div id="db-badge" class="no-print flex items-center gap-2 text-xs px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-medium">
-                <i id="db-badge-icon" class="fa-solid fa-circle-notch fa-spin text-blue-600"></i>
+                <span id="db-badge-icon-wrap" class="inline-flex items-center justify-center"><i class="fa-solid fa-circle-notch fa-spin text-blue-600"></i></span>
                 <span id="db-badge-text">Carregando tabela de peças...</span>
             </div>
         </div>
@@ -393,7 +393,7 @@
         async function autoLoadPartsDatabase() {
             const candidates = ['estoque_pecas.xlsx', 'estoque_pecas.xls'];
             const badge = document.getElementById('db-badge');
-            const badgeIcon = document.getElementById('db-badge-icon');
+            const badgeIconWrap = document.getElementById('db-badge-icon-wrap');
             const badgeText = document.getElementById('db-badge-text');
 
             for (const filename of candidates) {
@@ -428,7 +428,7 @@
                         const fileDateTime = await getFileTimestamp(filename, response, workbook);
                         const dateSuffix = fileDateTime ? ` • ${fileDateTime}` : '';
                         badge.className = "no-print flex items-center gap-2 text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium";
-                        badgeIcon.className = "fa-solid fa-circle-check text-emerald-600";
+                        badgeIconWrap.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i>';
                         badgeText.textContent = `${count.toLocaleString('pt-BR')} itens ativos (${filename}${dateSuffix})`;
                         return;
                     }
@@ -438,7 +438,7 @@
             }
 
             badge.className = "no-print flex items-center gap-2 text-xs px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-medium";
-            badgeIcon.className = "fa-solid fa-circle-exclamation text-red-600";
+            badgeIconWrap.innerHTML = '<i class="fa-solid fa-circle-exclamation text-red-600"></i>';
             badgeText.textContent = "Planilha estoque_pecas.xlsx / .xls não encontrada na pasta";
         }
 
