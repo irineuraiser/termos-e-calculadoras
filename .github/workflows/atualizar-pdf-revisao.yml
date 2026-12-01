@@ -1,12 +1,13 @@
 name: Atualizar PDF Tabela Estoque Revisao
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
     paths:
-      - 'Pós-Vendas/*.xlsx'
-      - 'Pós-Vendas/*.xls'
+      - '**/*.xlsx'
+      - '**/*.xls'
       - 'scripts/gerar_pdf_revisao.py'
 
 permissions:
