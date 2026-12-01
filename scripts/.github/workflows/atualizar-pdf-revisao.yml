@@ -1,0 +1,43 @@
+name: Atualizar PDF Tabela Estoque Revisao
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Pós-Vendas/*.xlsx'
+      - 'Pós-Vendas/*.xls'
+      - 'scripts/gerar_pdf_revisao.py'
+
+permissions:
+  contents: write
+
+jobs:
+  gerar-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar bibliotecas
+        run: pip install openpyxl xlrd reportlab
+
+      - name: Gerar PDF consolidado
+        run: python scripts/gerar_pdf_revisao.py
+
+      - name: Salvar PDF atualizado no repositorio
+        run: |
+          git config user.name "Robô Estoque Citroën"
+          git config user.email "actions@github.com"
+          git add "Pós-Vendas/Tabela Estoque Peças de Revisão.pdf"
+          if ! git diff --staged --quiet; then
+            git commit -m "Atualizacao automatica: Tabela Estoque Peças de Revisão.pdf"
+            git push
+          else
+            echo "Nenhuma alteracao no PDF."
+          fi
