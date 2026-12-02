@@ -1,7 +1,11 @@
 import os
 import re
+import struct
+import subprocess
 import unicodedata
-from datetime import datetime
+import zipfile
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import openpyxl
@@ -55,6 +59,75 @@ def truncate_text(pdf_canvas, text, font_name, font_size, max_width):
     return text + ellipsis
 
 
+def get_stock_file_datetime(filepath):
+    tz_sp = ZoneInfo("America/Sao_Paulo")
+    ext = os.path.splitext(filepath)[1].lower()
+
+    # 1. Para .xlsx: lê docProps/core.xml carimbado pelo enviar_github.ps1
+    if ext == ".xlsx":
+        try:
+            with zipfile.ZipFile(filepath, "r") as z:
+                if "docProps/core.xml" in z.namelist():
+                    root = ET.fromstring(z.read("docProps/core.xml"))
+                    ns = {"dcterms": "http://purl.org/dc/terms/"}
+                    for tag in ("dcterms:created", "dcterms:modified"):
+                        el = root.find(tag, ns)
+                        if el is not None and el.text:
+                            txt = el.text.strip()
+                            dt = datetime.fromisoformat(txt.replace("Z", "+00:00"))
+                            if dt.tzinfo is None:
+                                dt = dt.replace(tzinfo=timezone.utc)
+                            return dt.astimezone(tz_sp)
+        except Exception:
+            pass
+
+    # 2. Para .xls: lê metadado interno OLE2 SummaryInformation (CreateTime / LastSavedTime)
+    elif ext == ".xls":
+        try:
+            with open(filepath, "rb") as f:
+                data = f.read()
+            fmtid = bytes.fromhex("E0859FF2F94F6810AB9108002B27B3D9")
+            pos = data.find(fmtid)
+            if pos != -1:
+                sec_offset = struct.unpack_from("<I", data, pos + 16)[0]
+                sec_start = pos - 28 + sec_offset
+                if 0 <= sec_start <= len(data) - 8:
+                    _, num_props = struct.unpack_from("<II", data, sec_start)
+                    props = {}
+                    for i in range(min(num_props, 50)):
+                        p_off = sec_start + 8 + i * 8
+                        if p_off + 8 > len(data):
+                            break
+                        pid, offset = struct.unpack_from("<II", data, p_off)
+                        val_pos = sec_start + offset
+                        if val_pos + 12 <= len(data):
+                            ptype = struct.unpack_from("<I", data, val_pos)[0]
+                            if ptype == 64:  # VT_FILETIME
+                                props[pid] = struct.unpack_from("<Q", data, val_pos + 4)[0]
+                    for pid in (12, 13):
+                        if pid in props and props[pid] > 0:
+                            us = (props[pid] - 116444736000000000) // 10
+                            dt_utc = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=us)
+                            if 2000 <= dt_utc.year <= 2100:
+                                return dt_utc.astimezone(tz_sp)
+        except Exception:
+            pass
+
+    # 3. Fallback: data/hora do último commit do arquivo no Git
+    try:
+        out = subprocess.check_output(
+            ["git", "log", "-1", "--format=%cI", "--", filepath],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        if out:
+            return datetime.fromisoformat(out).astimezone(tz_sp)
+    except Exception:
+        pass
+
+    return datetime.now(tz_sp)
+
+
 def read_excel_rows(filepath, target_sheet_hints=None):
     ext = os.path.splitext(filepath)[1].lower()
     if ext == ".xlsx":
@@ -104,7 +177,6 @@ def find_input_files():
     if not stock_candidates:
         raise FileNotFoundError("Planilha 'estoque_pecas.xlsx' ou '.xls' não encontrada em Pós-Vendas/.")
 
-    # Se existirem .xls e .xlsx, prioriza o mais recente ou .xlsx
     stock_candidates.sort(key=lambda p: (os.path.getmtime(p), p.endswith(".xlsx")), reverse=True)
     return rev_file, stock_candidates[0]
 
@@ -204,7 +276,7 @@ def parse_stock(filepath):
     return stock_map
 
 
-def draw_header_footer(c, page_width, page_height, page_num, total_pages, date_str):
+def draw_header_footer(c, page_width, page_height, page_num, total_pages, footer_left_text):
     # Cabeçalho
     c.setStrokeColor(colors.HexColor("#1F497D"))
     c.setLineWidth(1)
@@ -221,26 +293,26 @@ def draw_header_footer(c, page_width, page_height, page_num, total_pages, date_s
 
     c.setFont("Helvetica", 7.5)
     c.setFillColor(colors.HexColor("#555555"))
-    c.drawString(10, 10, f"Gerado em {date_str}")
+    c.drawString(10, 10, footer_left_text)
     c.drawRightString(page_width - 10, 10, f"Página {page_num} de {total_pages}")
 
 
-def generate_pdf(consolidated_data):
+def generate_pdf(consolidated_data, stock_filepath):
     page_width, page_height = landscape(A4)  # 841.89 x 595.28 pt
-    date_str = datetime.now(ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y")
+    stock_dt = get_stock_file_datetime(stock_filepath)
+    stock_filename = os.path.basename(stock_filepath)
+    footer_left_text = f"Posição do estoque ({stock_filename}): {stock_dt.strftime('%d/%m/%Y às %H:%M')}"
 
     unique_services = sorted(list({item["service"] for item in consolidated_data}), key=natural_sort_key)
 
-    # Pré-calcula páginas e blocos de tabelas para saber total_pages e destinos dos links
     col_widths = [185, 45, 95, 327, 45, 75, 50]  # soma = 822 pt
     row_height = 14.5
     header_height = 17.0
     table_gap = 12.0
 
-    pages_content = []  # lista de listas de blocos (srv_idx, srv_name, rows_chunk)
+    pages_content = []
     current_page_blocks = []
-    current_top_y = 32.0  # distância do topo
-    service_start_page = {}
+    current_top_y = 32.0
 
     for srv_idx, srv_name in enumerate(unique_services):
         group_items = [i for i in consolidated_data if i["service"] == srv_name]
@@ -251,9 +323,6 @@ def generate_pdf(consolidated_data):
             current_page_blocks = []
             current_top_y = 32.0
 
-        service_start_page[srv_idx] = len(pages_content) + 2  # Página 1 é o menu
-
-        # Divide apenas se um único serviço ultrapassar 1 página inteira
         remaining = list(group_items)
         while remaining:
             avail_h = (page_height - 28) - current_top_y - header_height
@@ -281,7 +350,7 @@ def generate_pdf(consolidated_data):
     # PÁGINA 1: ÍNDICE INTERATIVO DE SERVIÇOS
     # ==========================================
     c.bookmarkPage("pagina_menu")
-    draw_header_footer(c, page_width, page_height, 1, total_pages, date_str)
+    draw_header_footer(c, page_width, page_height, 1, total_pages, footer_left_text)
 
     c.setFont("Helvetica-Bold", 13)
     c.setFillColor(colors.HexColor("#1F497D"))
@@ -315,18 +384,15 @@ def generate_pdf(consolidated_data):
             y_top = start_top_y + r_idx * idx_row_h
             y_bottom = page_height - y_top - idx_row_h
 
-            # Caixa do índice
             c.setFillColor(colors.HexColor("#F0F4F9"))
             c.setStrokeColor(colors.HexColor("#1F497D"))
             c.setLineWidth(0.5)
             c.rect(x, y_bottom, idx_col_w, idx_row_h, fill=1, stroke=1)
 
-            # Texto do índice
             c.setFont("Helvetica-Bold", 7.5)
             c.setFillColor(colors.HexColor("#1F497D"))
             c.drawString(x + 4, y_bottom + 6, label)
 
-            # Link clicável para a página do serviço
             c.linkRect("", f"srv_{item_idx}", (x, y_bottom, x + idx_col_w, y_bottom + idx_row_h), relative=0, thickness=0)
 
     c.showPage()
@@ -337,7 +403,7 @@ def generate_pdf(consolidated_data):
     bookmarked_services = set()
 
     for page_idx, blocks in enumerate(pages_content, start=2):
-        draw_header_footer(c, page_width, page_height, page_idx, total_pages, date_str)
+        draw_header_footer(c, page_width, page_height, page_idx, total_pages, footer_left_text)
         cur_top_y = 32.0
 
         for srv_idx, srv_name, chunk in blocks:
@@ -407,7 +473,6 @@ def generate_pdf(consolidated_data):
             tbl.wrapOn(c, sum(col_widths), total_tbl_h)
             tbl.drawOn(c, 10, y_bottom)
 
-            # Links clicáveis na coluna ⬆ MENU de cada linha
             menu_x1 = 10 + sum(col_widths[:6])
             menu_x2 = menu_x1 + col_widths[6]
             for r_i in range(1, len(table_data)):
@@ -420,7 +485,7 @@ def generate_pdf(consolidated_data):
         c.showPage()
 
     c.save()
-    print(f"PDF gerado com sucesso: {ARQUIVO_SAIDA} ({total_pages} páginas)")
+    print(f"PDF gerado com sucesso: {ARQUIVO_SAIDA} ({total_pages} páginas) | {footer_left_text}")
 
 
 def main():
@@ -446,7 +511,7 @@ def main():
             "valorUnit": st["valorUnit"],
         })
 
-    generate_pdf(consolidated)
+    generate_pdf(consolidated, stock_file)
 
 
 if __name__ == "__main__":
