@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estamos em manutenção</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .font-fun {
+      font-family: 'Fredoka', cursive, sans-serif;
+    }
+
+    /* Animação do título grande piscando de forma animada */
+    @keyframes blinkFun {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1) rotate(-1deg);
+      }
+      50% {
+        opacity: 0.25;
+        transform: scale(0.97) rotate(1deg);
+      }
+    }
+    .animate-blink-fun {
+      animation: blinkFun 1.2s ease-in-out infinite;
+    }
+
+    /* Animação do corpo balançando no ritmo da manivela */
+    @keyframes workerCrankBody {
+      0%, 100% {
+        transform: translate(0px, 0px) rotate(0deg);
+      }
+      25% {
+        transform: translate(4px, 3px) rotate(2deg);
+      }
+      50% {
+        transform: translate(0px, 5px) rotate(0deg);
+      }
+      75% {
+        transform: translate(-3px, 2px) rotate(-2deg);
+      }
+    }
+    .worker-body {
+      transform-origin: 105px 250px;
+      animation: workerCrankBody 1.4s linear infinite;
+    }
+
+    /* Giro completo 360° da manivela */
+    @keyframes crankSpin {
+      0% {
+        transform: rotate(0deg);
+      }
+      100% {
+        transform: rotate(360deg);
+      }
+    }
+    .crank-wheel {
+      transform-origin: 192px 218px;
+      animation: crankSpin 1.4s linear infinite;
+    }
+
+    /* Órbita circular 360° da mão/punho acompanhando exatamente a ponta da manivela */
+    @keyframes handOrbit {
+      0%   { transform: translate(0px, -24px); }
+      12.5%{ transform: translate(17px, -17px); }
+      25%  { transform: translate(24px, 0px); }
+      37.5%{ transform: translate(17px, 17px); }
+      50%  { transform: translate(0px, 24px); }
+      62.5%{ transform: translate(-17px, 17px); }
+      75%  { transform: translate(-24px, 0px); }
+      87.5%{ transform: translate(-17px, -17px); }
+      100% { transform: translate(0px, -24px); }
+    }
+    .crank-hand {
+      animation: handOrbit 1.4s linear infinite;
+    }
+
+    /* Barra de progresso enchendo dentro da janela (sem vazar) */
+    @keyframes fillProgress {
+      0% {
+        transform: scaleX(0.12);
+      }
+      75% {
+        transform: scaleX(1);
+      }
+      90% {
+        transform: scaleX(1);
+      }
+      100% {
+        transform: scaleX(0.12);
+      }
+    }
+    .progress-fill {
+      transform-origin: 222px 256px;
+      animation: fillProgress 2.8s ease-in-out infinite;
+    }
+
+    /* Linhas da tabela pulando/atualizando */
+    @keyframes rowPulse1 {
+      0%, 100% { opacity: 0.45; transform: translateX(0px); }
+      30%, 70% { opacity: 1; transform: translateX(4px); }
+    }
+    @keyframes rowPulse2 {
+      0%, 20%, 100% { opacity: 0.45; transform: translateX(0px); }
+      50%, 85% { opacity: 1; transform: translateX(4px); }
+    }
+    @keyframes rowPulse3 {
+      0%, 40%, 100% { opacity: 0.45; transform: translateX(0px); }
+      70%, 95% { opacity: 1; transform: translateX(4px); }
+    }
+    .table-row-1 { animation: rowPulse1 2.8s ease-in-out infinite; }
+    .table-row-2 { animation: rowPulse2 2.8s ease-in-out infinite; }
+    .table-row-3 { animation: rowPulse3 2.8s ease-in-out infinite; }
+
+    /* Estrelinhas de conclusão piscando acima da janela */
+    @keyframes sparklePop {
+      0%, 100% { opacity: 0.2; transform: scale(0.8); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+    .sparkle-1 { transform-origin: 245px 62px; animation: sparklePop 1.6s ease-in-out infinite; }
+    .sparkle-2 { transform-origin: 392px 68px; animation: sparklePop 1.6s ease-in-out 0.8s infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-white transition-colors duration-300">
+  <main class="flex-1 flex items-center justify-center p-4 sm:p-8">
+    <div id="content-card" class="max-w-4xl w-full rounded-[2.5rem] p-8 sm:p-12 transition-all duration-300 bg-slate-900 shadow-[0_20px_0_rgba(250,204,21,0.2)] border-4 border-amber-400 text-center">
+
+      <!-- TÍTULO GIGANTE E PISCANDO -->
+      <h1 id="main-heading" class="font-fun animate-blink-fun text-5xl sm:text-7xl lg:text-8xl font-bold tracking-tight leading-none text-amber-400 drop-shadow-[0_0_25px_rgba(250,204,21,0.4)] mb-6">
+        Estamos em manutenção
+      </h1>
+
+      <!-- Frase curta e direta -->
+      <p id="sub-heading" class="text-xl sm:text-3xl font-bold text-slate-300 max-w-xl mx-auto mb-6">
+        Voltamos já já! 🔨
+      </p>
+
+      <!-- ILUSTRAÇÃO DIVERTIDA: PERSONAGEM GIRANDO MANIVELA PARA ATUALIZAR TABELA/PROGRAMA (SEM ENGRENAGEM) -->
+      <div class="w-full max-w-md mx-auto overflow-hidden">
+        <svg viewBox="0 0 460 350" class="w-full h-auto block" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Personagem girando uma manivela para atualizar dados da tabela do programa">
+          <defs>
+            <!-- Recorte interno da janela da tabela para nada estourar para fora -->
+            <clipPath id="window-clip">
+              <rect x="206" y="114" width="212" height="162" rx="10"></rect>
+            </clipPath>
+            <!-- Recorte da barra de progresso -->
+            <clipPath id="progress-clip">
+              <rect x="222" y="246" width="180" height="20" rx="10"></rect>
+            </clipPath>
+          </defs>
+
+          <!-- Sombra no chão -->
+          <ellipse cx="235" cy="322" rx="195" ry="15" fill="#0F172A" fill-opacity="0.14"></ellipse>
+
+          <!-- Estrelinhas divertidas piscando -->
+          <g class="sparkle-1">
+            <path d="M245 50L248 59L257 62L248 65L245 74L242 65L233 62L242 59L245 50Z" fill="#FACC15" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="round"></path>
+          </g>
+          <g class="sparkle-2">
+            <path d="M392 56L395 65L404 68L395 71L392 80L389 71L380 68L389 65L392 56Z" fill="#38BDF8" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="round"></path>
+          </g>
+
+          <!-- JANELA DO PROGRAMA / TABELA DE DADOS -->
+          <g>
+            <!-- Base/Suporte da tela -->
+            <rect x="292" y="280" width="40" height="36" fill="#64748B" stroke="#0F172A" stroke-width="4"></rect>
+            <rect x="262" y="310" width="100" height="12" rx="6" fill="#475569" stroke="#0F172A" stroke-width="4"></rect>
+
+            <!-- Moldura externa da janela -->
+            <rect x="202" y="76" width="220" height="206" rx="18" fill="#F8FAFC" stroke="#0F172A" stroke-width="4"></rect>
+            
+            <!-- Barra superior da janela -->
+            <path d="M202 94C202 84.0589 210.059 76 220 76H404C413.941 76 422 84.0589 422 94V110H202V94Z" fill="#334155" stroke="#0F172A" stroke-width="4"></path>
+            <!-- Bolinhas coloridas da janela -->
+            <circle cx="222" cy="93" r="5" fill="#EF4444"></circle>
+            <circle cx="238" cy="93" r="5" fill="#FACC15"></circle>
+            <circle cx="254" cy="93" r="5" fill="#22C55E"></circle>
+
+            <!-- Conteúdo interno recortado (nunca vaza para fora) -->
+            <g clip-path="url(#window-clip)">
+              <!-- Cabeçalho da Tabela -->
+              <rect x="218" y="120" width="188" height="24" rx="6" fill="#E2E8F0" stroke="#0F172A" stroke-width="2.5"></rect>
+              <line x1="274" y1="120" x2="274" y2="230" stroke="#CBD5E1" stroke-width="2.5"></line>
+              <line x1="348" y1="120" x2="348" y2="230" stroke="#CBD5E1" stroke-width="2.5"></line>
+              <rect x="228" y="129" width="34" height="6" rx="3" fill="#475569"></rect>
+              <rect x="288" y="129" width="44" height="6" rx="3" fill="#475569"></rect>
+              <rect x="360" y="129" width="34" height="6" rx="3" fill="#475569"></rect>
+
+              <!-- Linha 1 da Tabela (animada) -->
+              <g class="table-row-1">
+                <rect x="218" y="150" width="188" height="22" rx="6" fill="#DBEAFE" stroke="#0F172A" stroke-width="2"></rect>
+                <circle cx="232" cy="161" r="4" fill="#2563EB"></circle>
+                <rect x="242" y="158" width="24" height="6" rx="3" fill="#1E40AF"></rect>
+                <rect x="284" y="158" width="52" height="6" rx="3" fill="#3B82F6"></rect>
+                <path d="M370 161L375 166L384 156" stroke="#16A34A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+              </g>
+
+              <!-- Linha 2 da Tabela (animada) -->
+              <g class="table-row-2">
+                <rect x="218" y="178" width="188" height="22" rx="6" fill="#FEF3C7" stroke="#0F172A" stroke-width="2"></rect>
+                <circle cx="232" cy="189" r="4" fill="#D97706"></circle>
+                <rect x="242" y="186" width="24" height="6" rx="3" fill="#92400E"></rect>
+                <rect x="284" y="186" width="46" height="6" rx="3" fill="#F59E0B"></rect>
+                <path d="M370 189L375 194L384 184" stroke="#16A34A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+              </g>
+
+              <!-- Linha 3 da Tabela (animada) -->
+              <g class="table-row-3">
+                <rect x="218" y="206" width="188" height="22" rx="6" fill="#DCFCE7" stroke="#0F172A" stroke-width="2"></rect>
+                <circle cx="232" cy="217" r="4" fill="#16A34A"></circle>
+                <rect x="242" y="214" width="24" height="6" rx="3" fill="#166534"></rect>
+                <rect x="284" y="214" width="54" height="6" rx="3" fill="#22C55E"></rect>
+                <path d="M370 217L375 222L384 212" stroke="#16A34A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+              </g>
+
+              <!-- Barra de Progresso de Atualização (dentro da janela) -->
+              <rect x="222" y="246" width="180" height="20" rx="10" fill="#E2E8F0" stroke="#0F172A" stroke-width="3"></rect>
+              <g clip-path="url(#progress-clip)">
+                <rect x="222" y="246" width="180" height="20" fill="#22C55E" class="progress-fill"></rect>
+              </g>
+              <rect x="222" y="246" width="180" height="20" rx="10" stroke="#0F172A" stroke-width="3" fill="none"></rect>
+            </g>
+          </g>
+
+          <!-- PERNAS DO PERSONAGEM (Fixas no chão) -->
+          <g>
+            <!-- Perna de trás -->
+            <path d="M88 250L78 304" stroke="#1E3A8A" stroke-width="20" stroke-linecap="round"></path>
+            <path d="M66 302H92C96 302 99 306 99 312H64V306C64 303 65 302 66 302Z" fill="#78350F" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"></path>
+            <!-- Perna da frente -->
+            <path d="M120 250L132 304" stroke="#2563EB" stroke-width="20" stroke-linecap="round"></path>
+            <path d="M120 302H148C152 302 155 306 155 312H118V306C118 303 119 302 120 302Z" fill="#92400E" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"></path>
+          </g>
+
+          <!-- CORPO E CABEÇA DO PERSONAGEM -->
+          <g class="worker-body">
+            <!-- Tronco / Camiseta -->
+            <rect x="78" y="170" width="54" height="84" rx="22" id="worker-shirt" fill="#FACC15" stroke="#0F172A" stroke-width="4"></rect>
+            
+            <!-- Cabeça -->
+            <circle cx="108" cy="132" r="32" fill="#FDBA74" stroke="#0F172A" stroke-width="4"></circle>
+            
+            <!-- Olhos alegres -->
+            <circle cx="118" cy="128" r="4.5" fill="#0F172A"></circle>
+            <circle cx="120" cy="126" r="1.5" fill="#FFFFFF"></circle>
+            <circle cx="133" cy="128" r="4.5" fill="#0F172A"></circle>
+            <circle cx="135" cy="126" r="1.5" fill="#FFFFFF"></circle>
+
+            <!-- Sorriso animado -->
+            <path d="M116 143C120 151 131 151 135 143H116Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="3" stroke-linejoin="round"></path>
+
+            <!-- Capacete Amarelo -->
+            <path d="M74 120C74 98 90 85 111 85C132 85 145 98 145 120H74Z" fill="#FACC15" stroke="#0F172A" stroke-width="4" stroke-linejoin="round"></path>
+            <rect x="70" y="116" width="84" height="9" rx="4.5" fill="#EAB308" stroke="#0F172A" stroke-width="4"></rect>
+          </g>
+
+          <!-- SISTEMA DE MANIVELA CIRCULAR 360° (SEM ENGRENAGEM) -->
+          <g>
+            <!-- Aro guia tracejado mostrando o giro completo 360° -->
+            <circle cx="192" cy="218" r="24" stroke="#0F172A" stroke-width="2.5" stroke-dasharray="5 5" stroke-opacity="0.35"></circle>
+
+            <!-- Disco central da manivela acoplado à janela -->
+            <circle cx="192" cy="218" r="11" fill="#64748B" stroke="#0F172A" stroke-width="4"></circle>
+
+            <!-- Haste da manivela girando 360° -->
+            <g class="crank-wheel">
+              <rect x="188" y="192" width="8" height="28" rx="4" fill="#94A3B8" stroke="#0F172A" stroke-width="3.5"></rect>
+              <circle cx="192" cy="194" r="5" fill="#EF4444" stroke="#0F172A" stroke-width="3"></circle>
+            </g>
+
+            <!-- Braço estendido até o punho giratório -->
+            <g class="crank-hand">
+              <!-- Antebraço -->
+              <line x1="122" y1="194" x2="192" y2="218" stroke="#FDBA74" stroke-width="16" stroke-linecap="round"></line>
+              <line x1="122" y1="194" x2="192" y2="218" stroke="#0F172A" stroke-width="3.5" stroke-linecap="round"></line>
+              <!-- Manopla / Punho da manivela -->
+              <circle cx="192" cy="218" r="10" fill="#FDBA74" stroke="#0F172A" stroke-width="4"></circle>
+            </g>
+          </g>
+
+        </svg>
+      </div>
+
+    </div>
+  </main>
+</body>
+</html>
